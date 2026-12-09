@@ -144,8 +144,17 @@
     infoBarra.textContent = total ? `${total} almuerzo${total === 1 ? '' : 's'} listo${total === 1 ? '' : 's'} para pedir` : 'Aún no has elegido nada';
   }
 
+  // Si cocina dijo "se acabo el almuerzo": aviso arriba y no se puede pedir.
+  let almuerzoAgotado = false;
+  function aplicarAlmuerzoAgotado(agotado) {
+    almuerzoAgotado = agotado;
+    document.getElementById('aviso-agotado').hidden = !agotado;
+    btnPedir.disabled = agotado;
+  }
+
   async function cargarMenu() {
     try {
+      fetch('/api/agotados/estado').then((r) => r.json()).then((e) => aplicarAlmuerzoAgotado(!!e.almuerzo_agotado)).catch(() => {});
       const res = await fetch('/api/menu');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       items = await res.json();
@@ -185,6 +194,7 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         mostrarError(data.error || 'No se pudo enviar el pedido.');
+        if (res.status === 409) aplicarAlmuerzoAgotado(true);
         if (res.status === 400) cargarMenu();
         return;
       }
@@ -192,7 +202,7 @@
     } catch (err) {
       mostrarError('No se pudo enviar el pedido. Revisa tu conexión e intenta de nuevo.');
     } finally {
-      btnPedir.disabled = false;
+      btnPedir.disabled = almuerzoAgotado;
       btnPedir.textContent = 'Pedir';
     }
   });
@@ -321,6 +331,7 @@
   const socket = io();
   socket.on('menu:actualizado', cargarMenu);
   socket.on('agotado:nuevo', cargarMenu);
+  socket.on('agotado:reabierto', cargarMenu);
   setInterval(cargarMenu, 60000);
 
   renderChips();

@@ -1,4 +1,5 @@
 const pool = require('../db/pool');
+const { AlmuerzoAgotadoError, almuerzoAgotadoAhora } = require('../utils/agotados');
 
 // listo_en se formatea con to_char (texto plano en la zona horaria de la
 // sesion) en vez de dejar que node-postgres lo convierta a un objeto Date:
@@ -51,6 +52,9 @@ function detectarApartado(texto) {
 // una transaccion. Los apartados no consumen numero_turno (queda en 0) para no
 // dejar huecos en la numeracion de la fila normal.
 async function insertarPedido(db, { meseraId, texto, apartado, horaPara, origen, clienteNombre, clienteCelular, ip, grupoOnline }) {
+  // Si cocina dijo "se acabo el almuerzo", ningun dispositivo puede crear mas pedidos (ni apartados).
+  if (await almuerzoAgotadoAhora(db)) throw new AlmuerzoAgotadoError();
+
   const corteAlmuerzo = process.env.TURNO_ALMUERZO_DESDE || '11:00';
   const turnoSql = `CASE WHEN CURRENT_TIME >= $3::time THEN 'almuerzo' ELSE 'desayuno' END`;
 
@@ -108,6 +112,7 @@ function crearPedido(io) {
       io.emit('pedido:nuevo', pedido);
       res.status(201).json(pedido);
     } catch (err) {
+      if (err instanceof AlmuerzoAgotadoError) return res.status(409).json({ error: err.message, codigo: err.codigo });
       console.error(err);
       res.status(500).json({ error: 'Error creando el pedido' });
     }

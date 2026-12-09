@@ -90,9 +90,21 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
 
     fun procesarFrase(texto: String) {
         val normalizado = normalizarTexto(texto)
+        // Cocina se equivoco o repusieron: "ya hay almuerzo", "volvio el cerdo".
+        val reabrir = TRIGGERS_REABRIR.firstOrNull { normalizado.contains(it) }
+        if (reabrir != null) {
+            val plato = limpiarPlato(normalizado.substringAfter(reabrir))
+            if (plato.isBlank()) {
+                mensaje = "Dime que volvio, por ejemplo \"ya hay almuerzo\""
+            } else {
+                reabrirAgotado(plato)
+            }
+            return
+        }
+
         val trigger = TRIGGERS_AGOTADO.firstOrNull { normalizado.contains(it) }
         if (trigger != null) {
-            val plato = normalizado.substringAfter(trigger).trim()
+            val plato = limpiarPlato(normalizado.substringAfter(trigger))
             if (plato.isBlank()) {
                 mensaje = "Dime que plato se acabo, por ejemplo \"se acabo la sopa\""
             } else {
@@ -134,13 +146,30 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
         marcarListo(apartado)
     }
 
+    private fun reabrirAgotado(nombrePlato: String) {
+        viewModelScope.launch {
+            try {
+                val api = ApiClient.create(session.serverUrl)
+                val response = api.reabrirAgotado(AgotadoRequest(nombrePlato))
+                mensaje = when {
+                    response.isSuccessful -> "Ya hay de nuevo: $nombrePlato"
+                    response.code() == 404 -> "\"$nombrePlato\" no estaba agotado hoy"
+                    else -> "No se pudo reabrir \"$nombrePlato\" (${response.code()})"
+                }
+            } catch (e: Exception) {
+                mensaje = "No se pudo reabrir: ${e.message ?: e::class.simpleName}"
+            }
+        }
+    }
+
     private fun marcarAgotado(nombrePlato: String) {
         viewModelScope.launch {
             try {
                 val api = ApiClient.create(session.serverUrl)
                 val response = api.marcarAgotado(AgotadoRequest(nombrePlato))
                 if (response.isSuccessful) {
-                    mensaje = "Marcado como agotado: $nombrePlato"
+                    mensaje = if (esAlmuerzoCompleto(nombrePlato)) "ALMUERZO AGOTADO: ya no se reciben pedidos"
+                    else "Marcado como agotado: $nombrePlato"
                 } else {
                     mensaje = "No se pudo marcar agotado \"$nombrePlato\" (${response.code()})"
                 }
@@ -176,7 +205,22 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         private const val INTERVALO_RECORDATORIO_MS = 10 * 60 * 1000L
-        private val TRIGGERS_AGOTADO = listOf("se acabo", "se termino", "ya no hay")
+        private val TRIGGERS_AGOTADO = listOf(
+            "se acabaron", "se acabo", "se terminaron", "se termino", "ya no hay", "no hay mas", "no quedan"
+        )
+        private val TRIGGERS_REABRIR = listOf("ya hay ", "volvio ", "volvieron ", "hay de nuevo ")
+
+        // Quita muletillas que sobran al nombre del plato ("mas almuerzo", "el cerdo de nuevo").
+        private fun limpiarPlato(texto: String): String =
+            texto.trim()
+                .removePrefix("mas ").removeSuffix(" de nuevo").removeSuffix(" otra vez")
+                .trim()
+
+        private fun esAlmuerzoCompleto(nombre: String): Boolean {
+            val relleno = setOf("el", "los", "la", "las", "de", "mas", "todo", "todos", "todas", "completo", "completos", "hoy", "ya")
+            val clave = nombre.split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() && it !in relleno }
+            return clave.isNotEmpty() && clave.all { it == "almuerzo" || it == "almuerzos" }
+        }
 
         private val NUMEROS_TEXTO = mapOf(
             "cero" to 0, "un" to 1, "uno" to 1, "una" to 1, "dos" to 2, "tres" to 3, "cuatro" to 4,

@@ -1,44 +1,11 @@
 const crypto = require('crypto');
 const pool = require('../db/pool');
 const { insertarPedido } = require('./pedidosController');
+const { AlmuerzoAgotadoError, estaAgotado, agotadosDeHoy } = require('../utils/agotados');
 
 const MAX_ALMUERZOS_POR_IP_DIA = Number(process.env.MAX_ONLINE_POR_IP || 3);
 const MAX_IMAGEN_BYTES = 2 * 1024 * 1024;
-const STOPWORDS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'con', 'y', 'en', 'un', 'una']);
-
 class ErrorUsuario extends Error {}
-
-function normalizar(texto) {
-  return String(texto || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function palabras(texto) {
-  return normalizar(texto).split(' ').filter((p) => p.length > 1 && !STOPWORDS.has(p));
-}
-
-// Un item esta agotado si algun plato agotado hoy comparte >= 60% de las
-// palabras de la lista mas corta ("cerdo" agota "Carne de cerdo").
-function estaAgotado(nombreItem, nombresAgotados) {
-  const a = palabras(nombreItem);
-  if (!a.length) return false;
-  return nombresAgotados.some((nombre) => {
-    const b = palabras(nombre);
-    if (!b.length) return false;
-    const comunes = a.filter((p) => b.includes(p)).length;
-    return comunes / Math.min(a.length, b.length) >= 0.6;
-  });
-}
-
-async function agotadosDeHoy(db = pool) {
-  const r = await db.query('SELECT id, nombre_plato FROM agotados WHERE fecha = CURRENT_DATE');
-  return r.rows;
-}
 
 const SELECT_ITEMS = `
   SELECT id, nombre, categoria, activo, orden, (imagen IS NOT NULL) AS tiene_imagen,
@@ -133,6 +100,7 @@ function guardarItem(io) {
       const item = await pool.query(`${SELECT_ITEMS} WHERE id = $1`, [r.rows[0].id]);
       res.status(id ? 200 : 201).json(serializeItem(item.rows[0], await agotadosDeHoy()));
     } catch (err) {
+      if (err instanceof AlmuerzoAgotadoError) return res.status(409).json({ error: err.message, codigo: err.codigo });
       if (err instanceof ErrorUsuario) return res.status(400).json({ error: err.message });
       console.error(err);
       res.status(500).json({ error: 'Error guardando el item' });
@@ -273,6 +241,7 @@ function crearPedidoOnline(io) {
       });
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
+      if (err instanceof AlmuerzoAgotadoError) return res.status(409).json({ error: err.message, codigo: err.codigo });
       if (err instanceof ErrorUsuario) return res.status(400).json({ error: err.message });
       console.error(err);
       res.status(500).json({ error: 'No se pudo registrar el pedido' });

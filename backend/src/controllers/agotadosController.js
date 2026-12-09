@@ -1,4 +1,5 @@
 const pool = require('../db/pool');
+const { esAlmuerzoCompleto, estaAgotado, agotadosDeHoy, almuerzoAgotadoAhora } = require('../utils/agotados');
 
 function serializeAgotado(row) {
   return {
@@ -18,11 +19,18 @@ function marcarAgotado(io) {
     }
 
     try {
+      // "se acabo el almuerzo" (en cualquier forma) se guarda siempre como "almuerzo"
+      // y no se duplica si cocina lo repite.
+      const almuerzo = esAlmuerzoCompleto(nombre_plato);
+      if (almuerzo) {
+        const ya = (await agotadosDeHoy()).find((a) => esAlmuerzoCompleto(a.nombre_plato));
+        if (ya) return res.status(200).json(serializeAgotado(ya));
+      }
       const result = await pool.query(
         `INSERT INTO agotados (nombre_plato)
          VALUES ($1)
          RETURNING id, nombre_plato, fecha, creado_en`,
-        [nombre_plato.trim()]
+        [almuerzo ? 'almuerzo' : nombre_plato.trim()]
       );
 
       const agotado = serializeAgotado(result.rows[0]);
@@ -55,4 +63,43 @@ async function listarAgotados(req, res) {
   }
 }
 
-module.exports = { marcarAgotado, listarAgotados };
+// Estado para las apps de las meseras: lista del dia + si el almuerzo esta
+// agotado ahora (bloquea los pedidos nuevos).
+async function estadoAgotados(req, res) {
+  try {
+    const lista = await agotadosDeHoy();
+    res.json({
+      almuerzo_agotado: await almuerzoAgotadoAhora(pool, lista),
+      agotados: lista.map(serializeAgotado),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Error consultando los agotados' });
+  }
+}
+
+// Cocina corrige: "ya hay almuerzo" / "volvio el cerdo". Quita los agotados de hoy que coincidan.
+function reabrirAgotado(io) {
+  return async function (req, res) {
+    const { nombre_plato } = req.body;
+    if (!nombre_plato || !nombre_plato.trim()) {
+      return res.status(400).json({ error: 'nombre_plato es requerido' });
+    }
+    try {
+      const hoy = await agotadosDeHoy();
+      const almuerzo = esAlmuerzoCompleto(nombre_plato);
+      const ids = hoy
+        .filter((a) => (almuerzo ? esAlmuerzoCompleto(a.nombre_plato) : estaAgotado(nombre_plato, [a.nombre_plato]) || estaAgotado(a.nombre_plato, [nombre_plato])))
+        .map((a) => a.id);
+      if (!ids.length) return res.status(404).json({ error: 'Ese plato no estaba agotado hoy' });
+      await pool.query('DELETE FROM agotados WHERE id = ANY($1::int[])', [ids]);
+      io.emit('agotado:reabierto', { nombre_plato: almuerzo ? 'almuerzo' : nombre_plato.trim() });
+      res.json({ reabiertos: ids.length });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: 'Error reabriendo el plato' });
+    }
+  };
+}
+
+module.exports = { marcarAgotado, listarAgotados, estadoAgotados, reabrirAgotado };

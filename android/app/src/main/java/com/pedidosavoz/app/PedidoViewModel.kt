@@ -12,7 +12,10 @@ import com.pedidosavoz.app.data.RegistroRequest
 import com.pedidosavoz.app.data.SessionManager
 import com.pedidosavoz.app.voice.Anunciador
 import com.pedidosavoz.app.voice.VoiceState
+import com.pedidosavoz.app.voice.normalizarTexto
 import com.pedidosavoz.app.voice.pedidoMencionaPlato
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class PedidoViewModel(application: Application) : AndroidViewModel(application) {
@@ -39,6 +42,77 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
     var advertenciaAgotado by mutableStateOf<String?>(null)
         private set
 
+    // Estado compartido con cocina (se consulta cada pocos segundos, asi todas las
+    // meseras se enteran aunque estuvieran tomando un pedido cuando se acabo algo).
+    var almuerzoAgotado by mutableStateOf(false)
+        private set
+    var agotadosHoy by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    private var vigilanciaJob: Job? = null
+    private var idsVistos: Set<Int>? = null
+
+    init {
+        if (loggedIn) iniciarVigilancia()
+    }
+
+    private fun iniciarVigilancia() {
+        if (vigilanciaJob?.isActive == true) return
+        idsVistos = null
+        vigilanciaJob = viewModelScope.launch {
+            while (true) {
+                revisarAgotados()
+                delay(INTERVALO_AGOTADOS_MS)
+            }
+        }
+    }
+
+    private fun detenerVigilancia() {
+        vigilanciaJob?.cancel()
+        vigilanciaJob = null
+        almuerzoAgotado = false
+        agotadosHoy = emptyList()
+    }
+
+    // Consulta el estado de agotados y avisa por voz/dialogo si afecta a lo que la mesera esta haciendo.
+    private suspend fun revisarAgotados() {
+        val estado = try {
+            ApiClient.create(session.serverUrl).estadoAgotados().body()
+        } catch (e: Exception) {
+            null
+        } ?: return
+
+        val eraAgotado = almuerzoAgotado
+        almuerzoAgotado = estado.almuerzo_agotado
+        agotadosHoy = estado.agotados.map { it.nombre_plato }.filter { !esAlmuerzo(it) }
+
+        val vistos = idsVistos
+        idsVistos = estado.agotados.map { it.id }.toSet()
+        // La primera lectura solo fija la base: no se anuncia lo que ya estaba agotado.
+        if (vistos != null) {
+            val nuevos = estado.agotados.filter { it.id !in vistos }
+            if (estado.almuerzo_agotado && !eraAgotado && nuevos.any { esAlmuerzo(it.nombre_plato) }) {
+                anunciador.decir("$meseraNombre, atencion, se acabo el almuerzo. Ya no se pueden tomar mas pedidos")
+            } else {
+                // Un plato nuevo que aparece en el pedido que esta dictando.
+                val afecta = nuevos.firstOrNull {
+                    !esAlmuerzo(it.nombre_plato) && pedidoMencionaPlato(textoPedido, it.nombre_plato)
+                }
+                if (afecta != null) {
+                    advertenciaAgotado = afecta.nombre_plato
+                    anunciador.decir("$meseraNombre, ya no hay ${afecta.nombre_plato}")
+                }
+            }
+        }
+    }
+
+    private fun esAlmuerzo(nombre: String): Boolean {
+        val palabras = normalizarTexto(nombre).split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+        val relleno = setOf("el", "los", "la", "las", "de", "mas", "todo", "todos", "todas", "completo", "completos", "hoy", "ya", "no", "hay")
+        val clave = palabras.filter { it !in relleno }
+        return clave.isNotEmpty() && clave.all { it == "almuerzo" || it == "almuerzos" }
+    }
+
     fun actualizarServerUrl(url: String) {
         serverUrl = url
         session.serverUrl = url
@@ -59,6 +133,7 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
                     session.meseraNombre = body.mesera.nombre
                     meseraNombre = body.mesera.nombre
                     loggedIn = true
+                    iniciarVigilancia()
                 } else {
                     registroError = "No se pudo registrar, intenta de nuevo"
                 }
@@ -79,6 +154,16 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
         advertenciaAgotado = null
         viewModelScope.launch {
             val api = ApiClient.create(session.serverUrl)
+
+            // Revalida justo antes de enviar: el sondeo puede ir unos segundos atrasado.
+            runCatching { api.estadoAgotados().body() }.getOrNull()?.let { estado ->
+                almuerzoAgotado = estado.almuerzo_agotado
+                if (estado.almuerzo_agotado) {
+                    anunciador.decir("$meseraNombre, se acabo el almuerzo. No se pueden tomar mas pedidos")
+                    enviando = false
+                    return@launch
+                }
+            }
 
             // Si falla consultar agotados (ej. sin conexion momentanea), no bloqueamos
             // el envio del pedido por un chequeo secundario: se trata como "sin coincidencia".
@@ -112,6 +197,10 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
                 mensaje = if (body.apartado) "Apartado #${body.numero_apartado} enviado" else "Pedido #${body.numero_turno} enviado"
                 textoPedido = ""
                 voiceState = VoiceState.Idle
+            } else if (response.code() == 409) {
+                // El servidor tiene la ultima palabra: cocina acaba de decir que se acabo el almuerzo.
+                almuerzoAgotado = true
+                anunciador.decir("$meseraNombre, se acabo el almuerzo. No se pueden tomar mas pedidos")
             } else {
                 mensaje = "No se pudo enviar el pedido (${response.code()})"
             }
@@ -130,12 +219,17 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cerrarSesion() {
+        detenerVigilancia()
         session.clearSession()
         loggedIn = false
         textoPedido = ""
         voiceState = VoiceState.Idle
         mensaje = null
         advertenciaAgotado = null
+    }
+
+    companion object {
+        private const val INTERVALO_AGOTADOS_MS = 4000L
     }
 
     override fun onCleared() {

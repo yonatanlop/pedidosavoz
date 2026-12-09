@@ -33,4 +33,10 @@ interface ApiService {
 
     @GET("api/agotados")
     suspend fun listarAgotados(): Response<List<AgotadoResponse>>
+
+    @GET("api/agotados/estado")
+    suspend fun estadoAgotados(): Response<EstadoAgotadosResponse>
+
+    @POST("api/agotados/reabrir")
+    suspend fun reabrirAgotado(@Body request: AgotadoRequest): Response<ReabrirResponse>
 }

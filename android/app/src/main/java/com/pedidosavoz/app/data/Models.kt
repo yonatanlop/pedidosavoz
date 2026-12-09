@@ -26,3 +26,7 @@ data class PedidoResponse(
 data class AgotadoRequest(val nombre_plato: String)
 
 data class AgotadoResponse(val id: Int, val nombre_plato: String, val fecha: String, val creado_en: String)
+
+data class EstadoAgotadosResponse(val almuerzo_agotado: Boolean, val agotados: List<AgotadoResponse>)
+
+data class ReabrirResponse(val reabiertos: Int)

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -39,6 +41,8 @@ fun PedidoScreen(
     enviando: Boolean,
     mensaje: String?,
     advertenciaAgotado: String?,
+    almuerzoAgotado: Boolean,
+    agotadosHoy: List<String>,
     onDictar: () -> Unit,
     onEnviar: () -> Unit,
     onDescartar: () -> Unit,
@@ -62,6 +66,30 @@ fun PedidoScreen(
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (almuerzoAgotado) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "SE ACABÓ EL ALMUERZO",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            "Cocina avisó que ya no hay. No se pueden tomar más pedidos; si estabas dictando uno, descártalo.",
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            } else if (agotadosHoy.isNotEmpty()) {
+                Text(
+                    "Agotado hoy: " + agotadosHoy.joinToString(", "),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             Spacer(Modifier.height(24.dp))
 
             val estadoTexto = when (voiceState) {
@@ -77,7 +105,7 @@ fun PedidoScreen(
             FilledIconButton(
                 onClick = onDictar,
                 modifier = Modifier.size(96.dp),
-                enabled = voiceState !is VoiceState.Listening
+                enabled = voiceState !is VoiceState.Listening && !almuerzoAgotado
             ) {
                 Icon(
                     Icons.Filled.Mic,
@@ -101,7 +129,7 @@ fun PedidoScreen(
                     OutlinedButton(onClick = onDescartar, enabled = !enviando) {
                         Text("Descartar")
                     }
-                    Button(onClick = onEnviar, enabled = !enviando && textoPedido.isNotBlank()) {
+                    Button(onClick = onEnviar, enabled = !enviando && !almuerzoAgotado && textoPedido.isNotBlank()) {
                         Text(if (enviando) "Enviando..." else "Enviar pedido")
                     }
                 }

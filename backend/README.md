@@ -76,6 +76,8 @@ Un pedido es **apartado** si la mesera empieza el dictado con "apartado ..." / "
 - `POST /api/agotados` — usado por el Modo cocina de la app Android (voz: "se acabo X" / "se termino X" / "ya no hay X"). Sin auth, igual que `marcarListo`.
   Body: `{ "nombre_plato": "sopa de arroz" }`.
 - `GET /api/agotados?fecha=2026-10-15` — lista los platos marcados agotados en esa fecha (por defecto hoy). Usado por la app de la mesera antes de enviar un pedido. Los registros son por dia: al dia siguiente ya no aparecen (no hace falta "reponerlos" manualmente).
+- `GET /api/agotados/estado` — `{ almuerzo_agotado, agotados: [...] }` del dia. La app de la mesera lo consulta cada 4 s. `almuerzo_agotado` es true si cocina dijo "se acabo el almuerzo" (se guarda como `almuerzo`, sin duplicar) **y** el turno actual es almuerzo. Mientras sea true, `POST /api/pedidos` (incluidos apartados) y `POST /api/menu/pedido-online` responden `409 { codigo: "almuerzo_agotado" }`.
+- `POST /api/agotados/reabrir` — body `{ nombre_plato }` ("ya hay almuerzo", "volvio el cerdo"). Borra los agotados de hoy que coincidan (404 si no habia) y emite `agotado:reabierto`.
 
 ### Tiempo real (Socket.io)
 

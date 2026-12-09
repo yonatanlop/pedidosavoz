@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
                             enviando = viewModel.enviando,
                             mensaje = viewModel.mensaje,
                             advertenciaAgotado = viewModel.advertenciaAgotado,
+                            almuerzoAgotado = viewModel.almuerzoAgotado,
+                            agotadosHoy = viewModel.agotadosHoy,
                             onDictar = { solicitarPermisoYDictar() },
                             onEnviar = { viewModel.enviarPedido() },
                             onDescartar = { viewModel.descartarPedido() },
