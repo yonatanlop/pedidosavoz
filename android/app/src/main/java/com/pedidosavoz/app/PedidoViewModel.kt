@@ -85,6 +85,7 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
         val eraAgotado = almuerzoAgotado
         almuerzoAgotado = estado.almuerzo_agotado
         agotadosHoy = estado.agotados.map { it.nombre_plato }.filter { !esAlmuerzo(it) }
+            .distinctBy { normalizarTexto(it).replace(Regex("^(el|la|los|las) "), "").trim() }
 
         val vistos = idsVistos
         idsVistos = estado.agotados.map { it.id }.toSet()

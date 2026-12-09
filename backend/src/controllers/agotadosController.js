@@ -1,5 +1,5 @@
 const pool = require('../db/pool');
-const { esAlmuerzoCompleto, estaAgotado, agotadosDeHoy, almuerzoAgotadoAhora } = require('../utils/agotados');
+const { esAlmuerzoCompleto, mismoPlato, estaAgotado, agotadosDeHoy, almuerzoAgotadoAhora } = require('../utils/agotados');
 
 function serializeAgotado(row) {
   return {
@@ -22,10 +22,10 @@ function marcarAgotado(io) {
       // "se acabo el almuerzo" (en cualquier forma) se guarda siempre como "almuerzo"
       // y no se duplica si cocina lo repite.
       const almuerzo = esAlmuerzoCompleto(nombre_plato);
-      if (almuerzo) {
-        const ya = (await agotadosDeHoy()).find((a) => esAlmuerzoCompleto(a.nombre_plato));
-        if (ya) return res.status(200).json(serializeAgotado(ya));
-      }
+      // Si cocina lo repite ("ya no hay pollo frito" varias veces) no se duplica: queda el primero.
+      const ya = (await agotadosDeHoy()).find((a) =>
+        almuerzo ? esAlmuerzoCompleto(a.nombre_plato) : mismoPlato(a.nombre_plato, nombre_plato));
+      if (ya) return res.status(200).json(serializeAgotado(ya));
       const result = await pool.query(
         `INSERT INTO agotados (nombre_plato)
          VALUES ($1)

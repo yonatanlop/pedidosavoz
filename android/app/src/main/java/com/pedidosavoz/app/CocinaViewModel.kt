@@ -167,7 +167,10 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val api = ApiClient.create(session.serverUrl)
                 val response = api.marcarAgotado(AgotadoRequest(nombrePlato))
-                if (response.isSuccessful) {
+                if (response.isSuccessful && response.code() == 200) {
+                    // 200 = el servidor ya lo tenia agotado hoy (no se duplica).
+                    mensaje = "Ya estaba marcado como agotado: $nombrePlato"
+                } else if (response.isSuccessful) {
                     mensaje = if (esAlmuerzoCompleto(nombrePlato)) "ALMUERZO AGOTADO: ya no se reciben pedidos"
                     else "Marcado como agotado: $nombrePlato"
                 } else {

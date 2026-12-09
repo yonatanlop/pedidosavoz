@@ -33,6 +33,13 @@ function esAlmuerzoCompleto(nombre) {
   return p.length > 0 && p.every((w) => w === 'almuerzo' || w === 'almuerzos');
 }
 
+// true si dos nombres son el mismo plato ("pollo frito" = "el pollo frito").
+function mismoPlato(a, b) {
+  const pa = [...new Set(palabras(a))].sort().join(' ');
+  const pb = [...new Set(palabras(b))].sort().join(' ');
+  return pa !== '' && pa === pb;
+}
+
 // Un item esta agotado si algun plato agotado hoy comparte >= 60% de las
 // palabras de la lista mas corta ("cerdo" agota "Carne de cerdo"). El agotado
 // "almuerzo" no cuenta aqui: bloquea todo y se maneja aparte.
@@ -63,4 +70,4 @@ async function almuerzoAgotadoAhora(db = pool, agotados = null) {
   return r.rows[0].almuerzo;
 }
 
-module.exports = { AlmuerzoAgotadoError, normalizar, palabras, esAlmuerzoCompleto, estaAgotado, agotadosDeHoy, almuerzoAgotadoAhora };
+module.exports = { AlmuerzoAgotadoError, normalizar, palabras, esAlmuerzoCompleto, mismoPlato, estaAgotado, agotadosDeHoy, almuerzoAgotadoAhora };
