@@ -24,8 +24,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Subir versionCode en CADA version que se publique.
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
     }
 
     signingConfigs {

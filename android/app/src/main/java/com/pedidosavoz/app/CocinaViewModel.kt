@@ -66,9 +66,38 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun autorizacion(): String? = session.tokenCocina?.let { "Bearer $it" }
 
-    // El servidor rechazo el token (falta, vencio o cambiaron la clave): pide la clave otra vez.
-    private fun claveRechazada() {
+    private var reautenticando = false
+    // Clave guardada que el servidor ya rechazo: no se vuelve a intentar con ella (evita
+    // contar intentos fallidos cada 4 s); se reintenta solo si la cambian.
+    private var claveGuardadaRechazada: String? = null
+
+    // El servidor rechazo el token (falta, vencio o cambiaron la clave). Primero intenta entrar en
+    // silencio con la clave guardada en el telefono; solo pide la clave si no hay o ya no sirve.
+    private suspend fun claveRechazada() {
         session.tokenCocina = null
+        val guardada = session.claveCocina?.takeIf { it.isNotBlank() }
+
+        if (guardada != null && guardada != claveGuardadaRechazada) {
+            if (reautenticando) return
+            reautenticando = true
+            try {
+                val response = ApiClient.create(session.serverUrl).accesoCocina(ClaveRequest(guardada))
+                val token = response.body()?.token
+                if (response.isSuccessful && token != null) {
+                    session.tokenCocina = token
+                    pedirClave = false
+                    return
+                }
+                if (response.code() != 403) return // 429 u otro problema pasajero: se reintenta luego
+                claveGuardadaRechazada = guardada
+            } catch (e: Exception) {
+                return
+            } finally {
+                reautenticando = false
+            }
+        }
+
+        claveError = if (guardada != null) "La clave guardada en este teléfono ya no sirve. Escribe la nueva." else null
         pedirClave = true
     }
 
@@ -82,6 +111,8 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
                 val token = response.body()?.token
                 if (response.isSuccessful && token != null) {
                     session.tokenCocina = token
+                    session.claveCocina = clave.trim() // queda guardada para la proxima vez
+                    claveGuardadaRechazada = null
                     pedirClave = false
                     mensaje = null
                 } else {

@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import com.pedidosavoz.app.ui.CocinaScreen
+import com.pedidosavoz.app.ui.ConfigScreen
 import com.pedidosavoz.app.ui.DialogoActualizacion
 import com.pedidosavoz.app.ui.PedidoScreen
 import com.pedidosavoz.app.ui.RegistroScreen
@@ -52,15 +53,23 @@ class MainActivity : ComponentActivity() {
                         // La barra de navegacion ya la deja libre el texto de la version.
                         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
                             when {
+                                viewModel.configurando -> ConfigScreen(
+                                    hayClaveMeseras = viewModel.hayClaveMeseras,
+                                    hayClaveCocina = viewModel.hayClaveCocina,
+                                    onGuardar = { meseras, cocina -> viewModel.guardarClaves(meseras, cocina) },
+                                    onBorrar = { viewModel.borrarClaves() },
+                                    onVolver = { viewModel.cerrarConfig() }
+                                )
+
                                 cocinaViewModel.activa -> CocinaScreen(
                                     pendientes = cocinaViewModel.pendientes,
                                     apartados = cocinaViewModel.apartados,
                                     voiceState = cocinaViewModel.voiceState,
                                     mensaje = cocinaViewModel.mensaje,
-                            pedirClave = cocinaViewModel.pedirClave,
-                            claveError = cocinaViewModel.claveError,
-                            verificandoClave = cocinaViewModel.verificandoClave,
-                            onEnviarClave = { cocinaViewModel.enviarClave(it) },
+                                    pedirClave = cocinaViewModel.pedirClave,
+                                    claveError = cocinaViewModel.claveError,
+                                    verificandoClave = cocinaViewModel.verificandoClave,
+                                    onEnviarClave = { cocinaViewModel.enviarClave(it) },
                                     onMarcarListo = { cocinaViewModel.marcarListo(it) },
                                     onSalir = { salirDeModoCocina() }
                                 )
@@ -90,7 +99,9 @@ class MainActivity : ComponentActivity() {
                                     onServerUrlChange = { viewModel.actualizarServerUrl(it) },
                                     loading = viewModel.registroLoading,
                                     errorMessage = viewModel.registroError,
-                                    onRegistrar = { nombre, clave -> viewModel.registrarse(nombre, clave) },
+                                    claveConfigurada = viewModel.hayClaveMeseras,
+                                    onRegistrar = { nombre -> viewModel.registrarse(nombre) },
+                                    onConfigurar = { viewModel.abrirConfig() },
                                     onModoCocina = { entrarModoCocina() }
                                 )
                             }

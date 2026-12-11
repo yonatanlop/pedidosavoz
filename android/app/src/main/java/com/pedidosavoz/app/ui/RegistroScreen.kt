@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -22,8 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -32,11 +29,12 @@ fun RegistroScreen(
     onServerUrlChange: (String) -> Unit,
     loading: Boolean,
     errorMessage: String?,
-    onRegistrar: (nombre: String, clave: String) -> Unit,
+    claveConfigurada: Boolean,
+    onRegistrar: (nombre: String) -> Unit,
+    onConfigurar: () -> Unit,
     onModoCocina: () -> Unit
 ) {
     var nombre by remember { mutableStateOf("") }
-    var clave by remember { mutableStateOf("") }
     var mostrarConfig by remember { mutableStateOf(false) }
 
     Box(
@@ -64,17 +62,15 @@ fun RegistroScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = clave,
-                onValueChange = { clave = it },
-                label = { Text("Clave de meseras") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth()
-            )
             Spacer(Modifier.height(20.dp))
+
+            if (!claveConfigurada) {
+                Text(
+                    "Este teléfono aún no tiene la clave de meseras.",
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+                Spacer(Modifier.height(12.dp))
+            }
 
             if (errorMessage != null) {
                 Text(errorMessage, color = MaterialTheme.colorScheme.error)
@@ -82,14 +78,17 @@ fun RegistroScreen(
             }
 
             Button(
-                onClick = { onRegistrar(nombre.trim(), clave.trim()) },
-                enabled = !loading && nombre.isNotBlank() && clave.isNotBlank(),
+                onClick = { onRegistrar(nombre.trim()) },
+                enabled = !loading && nombre.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (loading) "Ingresando..." else "Comenzar")
             }
 
             Spacer(Modifier.height(24.dp))
+            TextButton(onClick = onConfigurar) {
+                Text("Configurar teléfono")
+            }
             TextButton(onClick = { mostrarConfig = !mostrarConfig }) {
                 Text("Configurar servidor")
             }

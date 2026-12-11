@@ -28,6 +28,16 @@ class SessionManager(context: Context) {
         get() = prefs.getString(KEY_TOKEN, null)
         set(value) = prefs.edit().putString(KEY_TOKEN, value).apply()
 
+    // Claves del personal, escritas una sola vez por celular en "Configurar telefono".
+    // Quedan cifradas aqui (no van dentro del APK) y sobreviven a "Salir".
+    var claveMeseras: String?
+        get() = prefs.getString(KEY_CLAVE_MESERAS, null)
+        set(value) = prefs.edit().putString(KEY_CLAVE_MESERAS, value).apply()
+
+    var claveCocina: String?
+        get() = prefs.getString(KEY_CLAVE_COCINA, null)
+        set(value) = prefs.edit().putString(KEY_CLAVE_COCINA, value).apply()
+
     // Token del personal de cocina (Modo cocina). Se conserva al cerrar la sesion de mesera.
     var tokenCocina: String?
         get() = prefs.getString(KEY_TOKEN_COCINA, null)
@@ -47,6 +57,8 @@ class SessionManager(context: Context) {
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_TOKEN = "token"
         private const val KEY_TOKEN_COCINA = "token_cocina"
+        private const val KEY_CLAVE_MESERAS = "clave_meseras"
+        private const val KEY_CLAVE_COCINA = "clave_cocina"
         private const val KEY_MESERA_NOMBRE = "mesera_nombre"
 
         // Servidor de produccion. Para desarrollo contra un backend local en el
