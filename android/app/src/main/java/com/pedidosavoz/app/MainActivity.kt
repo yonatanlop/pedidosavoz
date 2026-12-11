@@ -57,6 +57,10 @@ class MainActivity : ComponentActivity() {
                                     apartados = cocinaViewModel.apartados,
                                     voiceState = cocinaViewModel.voiceState,
                                     mensaje = cocinaViewModel.mensaje,
+                            pedirClave = cocinaViewModel.pedirClave,
+                            claveError = cocinaViewModel.claveError,
+                            verificandoClave = cocinaViewModel.verificandoClave,
+                            onEnviarClave = { cocinaViewModel.enviarClave(it) },
                                     onMarcarListo = { cocinaViewModel.marcarListo(it) },
                                     onSalir = { salirDeModoCocina() }
                                 )
@@ -86,7 +90,7 @@ class MainActivity : ComponentActivity() {
                                     onServerUrlChange = { viewModel.actualizarServerUrl(it) },
                                     loading = viewModel.registroLoading,
                                     errorMessage = viewModel.registroError,
-                                    onRegistrar = { nombre -> viewModel.registrarse(nombre) },
+                                    onRegistrar = { nombre, clave -> viewModel.registrarse(nombre, clave) },
                                     onModoCocina = { entrarModoCocina() }
                                 )
                             }

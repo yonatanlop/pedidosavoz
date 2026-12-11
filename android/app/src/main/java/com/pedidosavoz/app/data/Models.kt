@@ -1,6 +1,10 @@
 package com.pedidosavoz.app.data
 
-data class RegistroRequest(val nombre: String)
+data class RegistroRequest(val nombre: String, val clave: String? = null)
+
+data class ClaveRequest(val clave: String)
+
+data class TokenResponse(val token: String)
 
 data class Mesera(val id: Int, val nombre: String, val usuario: String)
 

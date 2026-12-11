@@ -215,7 +215,7 @@
     const btn = card.querySelector('.btn-listo');
     btn.disabled = true;
     try {
-      const res = await fetch(`/api/pedidos/${id}/listo`, { method: 'PATCH' });
+      const res = await PedidosAuth.fetch(`/api/pedidos/${id}/listo`, { method: 'PATCH' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       removePedido(id);
     } catch (err) {
@@ -227,7 +227,7 @@
 
   async function cargarPendientes() {
     try {
-      const res = await fetch('/api/pedidos?estado=pendiente');
+      const res = await PedidosAuth.fetch('/api/pedidos?estado=pendiente');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const lista = await res.json();
       const ids = new Set(lista.map((p) => p.id));
@@ -280,13 +280,17 @@
   actualizarReloj();
   setInterval(actualizarReloj, 1000 * 15);
 
-  const socket = io();
-  socket.on('connect', () => {
-    setStatus(true);
-    cargarPendientes();
+  // Si el servidor exige la clave de cocina, la pide antes de conectar.
+  PedidosAuth.iniciar().then(() => {
+    // El token se lee en cada (re)conexion: el servidor solo manda los pedidos a quien lo trae.
+    const socket = io({ auth: (cb) => cb({ token: PedidosAuth.token() }) });
+    socket.on('connect', () => {
+      setStatus(true);
+      cargarPendientes();
+    });
+    socket.on('disconnect', () => setStatus(false));
+    socket.on('connect_error', () => setStatus(false));
+    socket.on('pedido:nuevo', (p) => addPedido(p, true));
+    socket.on('pedido:listo', ({ id }) => removePedido(id));
   });
-  socket.on('disconnect', () => setStatus(false));
-  socket.on('connect_error', () => setStatus(false));
-  socket.on('pedido:nuevo', (p) => addPedido(p, true));
-  socket.on('pedido:listo', ({ id }) => removePedido(id));
 })();

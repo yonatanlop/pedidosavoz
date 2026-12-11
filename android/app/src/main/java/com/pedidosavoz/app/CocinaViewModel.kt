@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pedidosavoz.app.data.AgotadoRequest
 import com.pedidosavoz.app.data.ApiClient
+import com.pedidosavoz.app.data.ClaveRequest
 import com.pedidosavoz.app.data.PedidoResponse
 import com.pedidosavoz.app.data.SessionManager
 import com.pedidosavoz.app.voice.Anunciador
@@ -29,6 +30,13 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
     var apartados by mutableStateOf<List<PedidoResponse>>(emptyList())
         private set
     var mensaje by mutableStateOf<String?>(null)
+    // El servidor pide la clave de cocina (primera vez, o la cambiaron).
+    var pedirClave by mutableStateOf(false)
+        private set
+    var claveError by mutableStateOf<String?>(null)
+        private set
+    var verificandoClave by mutableStateOf(false)
+        private set
     var voiceState by mutableStateOf<VoiceState>(VoiceState.Idle)
 
     private var pollingJob: Job? = null
@@ -56,14 +64,53 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
         voiceState = VoiceState.Idle
     }
 
+    private fun autorizacion(): String? = session.tokenCocina?.let { "Bearer $it" }
+
+    // El servidor rechazo el token (falta, vencio o cambiaron la clave): pide la clave otra vez.
+    private fun claveRechazada() {
+        session.tokenCocina = null
+        pedirClave = true
+    }
+
+    fun enviarClave(clave: String) {
+        if (clave.isBlank() || verificandoClave) return
+        verificandoClave = true
+        claveError = null
+        viewModelScope.launch {
+            try {
+                val response = ApiClient.create(session.serverUrl).accesoCocina(ClaveRequest(clave.trim()))
+                val token = response.body()?.token
+                if (response.isSuccessful && token != null) {
+                    session.tokenCocina = token
+                    pedirClave = false
+                    mensaje = null
+                } else {
+                    claveError = when (response.code()) {
+                        403 -> "Clave incorrecta"
+                        429 -> "Demasiados intentos. Espera unos minutos."
+                        else -> "No se pudo comprobar la clave (${response.code()})"
+                    }
+                }
+            } catch (e: Exception) {
+                claveError = "No se pudo conectar: ${e.message ?: e::class.simpleName}"
+            } finally {
+                verificandoClave = false
+            }
+        }
+    }
+
     private suspend fun cargarPendientes() {
         try {
             val api = ApiClient.create(session.serverUrl)
-            val response = api.listarPedidos("pendiente", apartado = false)
+            val response = api.listarPedidos(autorizacion(), "pendiente", apartado = false)
+            if (response.code() == 401) {
+                claveRechazada()
+                return
+            }
             if (response.isSuccessful) {
                 pendientes = response.body().orEmpty()
             }
-            val respuestaApartados = api.listarPedidos("pendiente", apartado = true)
+            val respuestaApartados = api.listarPedidos(autorizacion(), "pendiente", apartado = true)
             if (respuestaApartados.isSuccessful) {
                 apartados = respuestaApartados.body().orEmpty()
             }
@@ -150,7 +197,8 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val api = ApiClient.create(session.serverUrl)
-                val response = api.reabrirAgotado(AgotadoRequest(nombrePlato))
+                val response = api.reabrirAgotado(autorizacion(), AgotadoRequest(nombrePlato))
+                if (response.code() == 401) claveRechazada()
                 mensaje = when {
                     response.isSuccessful -> "Ya hay de nuevo: $nombrePlato"
                     response.code() == 404 -> "\"$nombrePlato\" no estaba agotado hoy"
@@ -166,7 +214,8 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val api = ApiClient.create(session.serverUrl)
-                val response = api.marcarAgotado(AgotadoRequest(nombrePlato))
+                val response = api.marcarAgotado(autorizacion(), AgotadoRequest(nombrePlato))
+                if (response.code() == 401) claveRechazada()
                 if (response.isSuccessful && response.code() == 200) {
                     // 200 = el servidor ya lo tenia agotado hoy (no se duplica).
                     mensaje = "Ya estaba marcado como agotado: $nombrePlato"
@@ -186,7 +235,8 @@ class CocinaViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val api = ApiClient.create(session.serverUrl)
-                val response = api.marcarListo(pedido.id)
+                val response = api.marcarListo(autorizacion(), pedido.id)
+                if (response.code() == 401) claveRechazada()
                 if (response.isSuccessful) {
                     mensaje = if (pedido.apartado) "Apartado #${pedido.numero_apartado} marcado como listo"
                     else "Pedido #${pedido.numero_turno} marcado como listo"

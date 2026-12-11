@@ -7,6 +7,8 @@ nginx cumple dos roles:
 1. Sirve los archivos estáticos (`public/`).
 2. Actúa como reverse proxy hacia el backend para `/api/*` y `/socket.io/*` (ver `nginx.conf`), así el navegador solo habla con un origen y no hay que lidiar con CORS ni configurar URLs por entorno.
 
+El tablero y el historial piden la **clave de cocina** (`public/auth.js`) cuando el servidor la exige: la cambian por un token en `/api/auth/cocina` y lo guardan en el navegador; si la clave cambia, vuelven a pedirla. `pedir.html` y `admin-menu.html` no la usan.
+
 Dos paginas, en lista vertical (no en grilla), mostrando "Desayuno #N" o "Almuerzo #N" segun el turno del pedido:
 
 - **`index.html`** (tablero, `public/app.js`) — carga los pedidos pendientes al iniciar (`GET /api/pedidos?estado=pendiente`), se conecta por Socket.io y agrega/quita tarjetas en tiempo real (`pedido:nuevo`, `pedido:listo`), y al presionar "Pedido #N listo" en una tarjeta llama `PATCH /api/pedidos/:id/listo`.

@@ -28,6 +28,11 @@ class SessionManager(context: Context) {
         get() = prefs.getString(KEY_TOKEN, null)
         set(value) = prefs.edit().putString(KEY_TOKEN, value).apply()
 
+    // Token del personal de cocina (Modo cocina). Se conserva al cerrar la sesion de mesera.
+    var tokenCocina: String?
+        get() = prefs.getString(KEY_TOKEN_COCINA, null)
+        set(value) = prefs.edit().putString(KEY_TOKEN_COCINA, value).apply()
+
     var meseraNombre: String?
         get() = prefs.getString(KEY_MESERA_NOMBRE, null)
         set(value) = prefs.edit().putString(KEY_MESERA_NOMBRE, value).apply()
@@ -41,6 +46,7 @@ class SessionManager(context: Context) {
     companion object {
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_TOKEN = "token"
+        private const val KEY_TOKEN_COCINA = "token_cocina"
         private const val KEY_MESERA_NOMBRE = "mesera_nombre"
 
         // Servidor de produccion. Para desarrollo contra un backend local en el

@@ -13,6 +13,10 @@ interface ApiService {
     @POST("api/auth/registro")
     suspend fun registrar(@Body request: RegistroRequest): Response<RegistroResponse>
 
+    // Cocina cambia la clave de cocina por un token.
+    @POST("api/auth/cocina")
+    suspend fun accesoCocina(@Body request: ClaveRequest): Response<TokenResponse>
+
     @POST("api/pedidos")
     suspend fun crearPedido(
         @Header("Authorization") authorization: String,
@@ -21,15 +25,22 @@ interface ApiService {
 
     @GET("api/pedidos")
     suspend fun listarPedidos(
+        @Header("Authorization") authorization: String?,
         @Query("estado") estado: String,
         @Query("apartado") apartado: Boolean? = null
     ): Response<List<PedidoResponse>>
 
     @PATCH("api/pedidos/{id}/listo")
-    suspend fun marcarListo(@Path("id") id: Int): Response<PedidoResponse>
+    suspend fun marcarListo(
+        @Header("Authorization") authorization: String?,
+        @Path("id") id: Int
+    ): Response<PedidoResponse>
 
     @POST("api/agotados")
-    suspend fun marcarAgotado(@Body request: AgotadoRequest): Response<AgotadoResponse>
+    suspend fun marcarAgotado(
+        @Header("Authorization") authorization: String?,
+        @Body request: AgotadoRequest
+    ): Response<AgotadoResponse>
 
     @GET("api/agotados")
     suspend fun listarAgotados(): Response<List<AgotadoResponse>>
@@ -38,5 +49,8 @@ interface ApiService {
     suspend fun estadoAgotados(): Response<EstadoAgotadosResponse>
 
     @POST("api/agotados/reabrir")
-    suspend fun reabrirAgotado(@Body request: AgotadoRequest): Response<ReabrirResponse>
+    suspend fun reabrirAgotado(
+        @Header("Authorization") authorization: String?,
+        @Body request: AgotadoRequest
+    ): Response<ReabrirResponse>
 }

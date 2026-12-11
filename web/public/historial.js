@@ -45,7 +45,7 @@
     grid.innerHTML = '';
     const fecha = fechaInput.value;
     try {
-      const res = await fetch(`/api/pedidos?estado=listo&fecha=${fecha}`);
+      const res = await PedidosAuth.fetch(`/api/pedidos?estado=listo&fecha=${fecha}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const lista = await res.json();
       lista
@@ -72,13 +72,16 @@
     cargarHistorial();
   });
 
-  const socket = io();
-  socket.on('connect', () => setStatus(true));
-  socket.on('disconnect', () => setStatus(false));
-  socket.on('connect_error', () => setStatus(false));
-  socket.on('pedido:listo', () => {
-    if (fechaInput.value === fechaHoy()) cargarHistorial();
-  });
+  // Si el servidor exige la clave de cocina, la pide antes de cargar.
+  PedidosAuth.iniciar().then(() => {
+    const socket = io({ auth: (cb) => cb({ token: PedidosAuth.token() }) });
+    socket.on('connect', () => setStatus(true));
+    socket.on('disconnect', () => setStatus(false));
+    socket.on('connect_error', () => setStatus(false));
+    socket.on('pedido:listo', () => {
+      if (fechaInput.value === fechaHoy()) cargarHistorial();
+    });
 
-  cargarHistorial();
+    cargarHistorial();
+  });
 })();

@@ -119,15 +119,15 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
         session.serverUrl = url
     }
 
-    fun registrarse(nombre: String) {
-        if (nombre.isBlank()) return
+    fun registrarse(nombre: String, clave: String) {
+        if (nombre.isBlank() || clave.isBlank()) return
 
         registroLoading = true
         registroError = null
         viewModelScope.launch {
             try {
                 val api = ApiClient.create(session.serverUrl)
-                val response = api.registrar(RegistroRequest(nombre))
+                val response = api.registrar(RegistroRequest(nombre, clave.trim()))
                 val body = response.body()
                 if (response.isSuccessful && body != null) {
                     session.token = body.token
@@ -136,7 +136,11 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
                     loggedIn = true
                     iniciarVigilancia()
                 } else {
-                    registroError = "No se pudo registrar, intenta de nuevo"
+                    registroError = when (response.code()) {
+                        403 -> "La clave de meseras no es correcta"
+                        429 -> "Demasiados intentos con clave incorrecta. Espera unos minutos."
+                        else -> "No se pudo registrar, intenta de nuevo"
+                    }
                 }
             } catch (e: Exception) {
                 registroError = "No se pudo conectar: ${e.message ?: e::class.simpleName}"
@@ -198,6 +202,14 @@ class PedidoViewModel(application: Application) : AndroidViewModel(application) 
                 mensaje = if (body.apartado) "Apartado #${body.numero_apartado} enviado" else "Pedido #${body.numero_turno} enviado"
                 textoPedido = ""
                 voiceState = VoiceState.Idle
+            } else if (response.code() == 401) {
+                // Sesion sin clave (anterior a la 1.2.0) o clave cambiada: hay que volver a registrarse.
+                // El texto del pedido se conserva para no perder lo dictado.
+                detenerVigilancia()
+                session.clearSession()
+                loggedIn = false
+                voiceState = VoiceState.Idle
+                registroError = "Tu sesión ya no es válida. Escribe tu nombre y la clave de meseras."
             } else if (response.code() == 409) {
                 // El servidor tiene la ultima palabra: cocina acaba de decir que se acabo el almuerzo.
                 almuerzoAgotado = true

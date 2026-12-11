@@ -33,9 +33,17 @@ fun CocinaScreen(
     apartados: List<PedidoResponse>,
     voiceState: VoiceState,
     mensaje: String?,
+    pedirClave: Boolean,
+    claveError: String?,
+    verificandoClave: Boolean,
+    onEnviarClave: (String) -> Unit,
     onMarcarListo: (PedidoResponse) -> Unit,
     onSalir: () -> Unit
 ) {
+    if (pedirClave) {
+        DialogoClaveCocina(error = claveError, verificando = verificandoClave, onEnviar = onEnviarClave, onSalir = onSalir)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(

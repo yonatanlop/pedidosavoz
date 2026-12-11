@@ -62,3 +62,15 @@ El contenedor `web` publica la carpeta `deploy/apk/` en
 `https://pedidoavoz.duckdns.org/descargas/`. Publicar una version nueva es solo
 copiar el APK y `version.json` ahi, sin reconstruir nada (ver
 [android/README.md](../android/README.md#publicar-una-version)).
+
+## Claves del personal: ver y cambiar en el servidor
+
+Las claves viven solo en `~/pedidosavoz/backend/.env` del servidor (nunca en el repo). Para verlas:
+
+```bash
+ssh oracle-sonarprod "grep -E '^(CLAVE_|EXIGIR_)' ~/pedidosavoz/backend/.env"
+```
+
+Para cambiarlas, editar ese archivo y recrear el backend (`docker compose -f docker-compose.yml -f docker-compose.deploy.yml up -d --force-recreate --no-deps backend`). Cambiar una clave obliga a quien entro con la anterior a escribirla de nuevo.
+
+**Activar la exigencia** (cuando todos los celulares tengan la 1.2.0): poner `EXIGIR_CLAVES=true` en ese `.env` y recrear el backend. Desde ese momento las meseras deben escribir la clave de meseras (sus sesiones viejas se cierran) y cocina/tablero la clave de cocina. Para volver atras: `EXIGIR_CLAVES=false` y recrear.

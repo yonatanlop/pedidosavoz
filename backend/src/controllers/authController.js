@@ -1,21 +1,20 @@
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const pool = require('../db/pool');
+const { exigirClaves, claveDe, claveCorrecta, firmarToken, firmarTokenSinClave } = require('../middleware/authMiddleware');
+const limite = require('../utils/limiteIntentos');
 
 const SALT_ROUNDS = 10;
 
 // Token largo porque el autoregistro no tiene password: la mesera "inicia
 // sesion" una sola vez al instalar la app y el token queda guardado en el
 // dispositivo hasta que alguien presione "Salir".
-const EXPIRES_IN_AUTOREGISTRO = '180d';
+function datosToken(mesera) {
+  return { id: mesera.id, nombre: mesera.nombre, usuario: mesera.usuario };
+}
 
-function firmarToken(mesera) {
-  return jwt.sign(
-    { id: mesera.id, nombre: mesera.nombre, usuario: mesera.usuario },
-    process.env.JWT_SECRET,
-    { expiresIn: EXPIRES_IN_AUTOREGISTRO }
-  );
+function respuestaBloqueado(res) {
+  return res.status(429).json({ error: 'Demasiados intentos con clave incorrecta, espera unos minutos', codigo: 'demasiados_intentos' });
 }
 
 function slugify(nombre) {
@@ -72,11 +71,7 @@ async function login(req, res) {
       return res.status(401).json({ error: 'Credenciales invalidas' });
     }
 
-    const token = jwt.sign(
-      { id: mesera.id, nombre: mesera.nombre, usuario: mesera.usuario },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '12h' }
-    );
+    const token = firmarToken('mesera', datosToken(mesera));
 
     res.json({
       token,
@@ -95,6 +90,23 @@ async function autoregistro(req, res) {
     return res.status(400).json({ error: 'nombre es requerido' });
   }
 
+  // Clave de meseras: si viene, debe ser correcta. Si no viene, solo se acepta en
+  // modo transicion (EXIGIR_CLAVES=false) y el token que se entrega no sirve
+  // cuando se exijan las claves.
+  const claveIngresada = String(req.body.clave == null ? '' : req.body.clave).trim();
+  const conClave = claveIngresada !== '';
+  if (conClave || exigirClaves()) {
+    if (limite.bloqueado(req.ip)) return respuestaBloqueado(res);
+    if (!conClave) {
+      return res.status(403).json({ error: 'Falta la clave de meseras', codigo: 'clave_requerida' });
+    }
+    if (!claveCorrecta('mesera', claveIngresada)) {
+      limite.registrarFallo(req.ip);
+      return res.status(403).json({ error: 'Clave de meseras incorrecta', codigo: 'clave_incorrecta' });
+    }
+    limite.limpiar(req.ip);
+  }
+
   const nombreLimpio = nombre.trim();
   const base = slugify(nombreLimpio);
   const passwordAleatoria = crypto.randomBytes(16).toString('hex');
@@ -110,7 +122,8 @@ async function autoregistro(req, res) {
         [nombreLimpio, usuario, passwordHash]
       );
       const mesera = result.rows[0];
-      return res.status(201).json({ token: firmarToken(mesera), mesera });
+      const token = conClave ? firmarToken('mesera', datosToken(mesera)) : firmarTokenSinClave(datosToken(mesera));
+      return res.status(201).json({ token, mesera });
     } catch (err) {
       if (err.code === '23505') continue; // usuario duplicado, reintentar con sufijo
       console.error(err);
@@ -121,4 +134,25 @@ async function autoregistro(req, res) {
   res.status(500).json({ error: 'No se pudo generar un usuario unico, intenta de nuevo' });
 }
 
-module.exports = { register, login, autoregistro };
+// Acceso del personal de cocina (tablero web, historial y Modo cocina de la app):
+// cambia la clave de cocina por un token.
+async function accesoCocina(req, res) {
+  if (!claveDe('cocina')) {
+    return res.status(503).json({ error: 'La clave de cocina no esta configurada en el servidor' });
+  }
+  if (limite.bloqueado(req.ip)) return respuestaBloqueado(res);
+
+  if (!claveCorrecta('cocina', req.body.clave)) {
+    limite.registrarFallo(req.ip);
+    return res.status(403).json({ error: 'Clave de cocina incorrecta', codigo: 'clave_incorrecta' });
+  }
+  limite.limpiar(req.ip);
+  res.json({ token: firmarToken('cocina', {}) });
+}
+
+// Publico: le dice a los clientes si el servidor ya exige las claves.
+function estadoClaves(req, res) {
+  res.json({ exigir_claves: exigirClaves() });
+}
+
+module.exports = { register, login, autoregistro, accesoCocina, estadoClaves };

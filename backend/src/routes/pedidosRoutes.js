@@ -1,16 +1,16 @@
 const express = require('express');
 const { crearPedido, listarPedidos, marcarListo } = require('../controllers/pedidosController');
-const { requireAuth } = require('../middleware/authMiddleware');
+const { requireMesera, requireCocina } = require('../middleware/authMiddleware');
 
 function pedidosRouter(io) {
   const router = express.Router();
 
   // Creado desde la app Android (requiere sesion de mesera)
-  router.post('/', requireAuth, crearPedido(io));
+  router.post('/', requireMesera, crearPedido(io));
 
-  // Consumido por la pantalla web de pedidos/cocina
-  router.get('/', listarPedidos);
-  router.patch('/:id/listo', marcarListo(io));
+  // Tablero web, historial y Modo cocina (requieren la clave de cocina cuando se exigen las claves)
+  router.get('/', requireCocina, listarPedidos);
+  router.patch('/:id/listo', requireCocina, marcarListo(io));
 
   return router;
 }

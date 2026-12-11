@@ -4,7 +4,7 @@ App Kotlin (Jetpack Compose) para que las meseras dicten el pedido por voz.
 
 ## Flujo
 
-1. **Registro por nombre**: al abrir la app por primera vez, pide solo el nombre de la mesera (sin usuario ni contrasena) y llama a `POST /api/auth/registro`. El backend crea la cuenta y devuelve un token JWT de larga duracion (180 dias) que se guarda cifrado en el dispositivo (`EncryptedSharedPreferences`) — no vuelve a pedir el nombre hasta que alguien presione "Salir" (util si varias meseras comparten un mismo telefono/tablet).
+1. **Registro por nombre y clave**: al abrir la app por primera vez, pide el nombre de la mesera y la **clave de meseras** (sin usuario ni contrasena personal) y llama a `POST /api/auth/registro`. Si el servidor rechaza la sesion guardada (401: sesion anterior a la 1.2.0 o clave cambiada), vuelve a esta pantalla conservando el texto dictado. El backend crea la cuenta y devuelve un token JWT de larga duracion (180 dias) que se guarda cifrado en el dispositivo (`EncryptedSharedPreferences`) — no vuelve a pedir el nombre hasta que alguien presione "Salir" (util si varias meseras comparten un mismo telefono/tablet).
 2. **Pantalla de pedido**: boton de microfono grande que usa `SpeechRecognizer` de Android para dictar el pedido.
 3. El texto reconocido se muestra editable para corregirlo antes de enviarlo.
 4. Al presionar "Enviar pedido" se llama a `POST /api/pedidos` con el token de la mesera. El backend lo emite por Socket.io y aparece en el tablero web al instante, junto con el nombre de quien lo hizo.
@@ -13,6 +13,7 @@ App Kotlin (Jetpack Compose) para que las meseras dicten el pedido por voz.
 
 Desde la pantalla de registro, el enlace "Modo cocina" entra a una pantalla separada pensada para un celular/tablet en la cocina, sin necesidad de registrarse:
 
+- **Clave de cocina**: si el servidor la exige, la app pide la clave la primera vez (o si la cambian), la cambia por un token en `/api/auth/cocina` y lo guarda cifrado; las llamadas de cocina (listar, marcar listo, agotar, reabrir) lo envian.
 - **Microfono en escucha continua** (`VoiceRecognizer` con `continuo = true`): tras cada resultado o error se reinicia solo (con una pausa de 400ms) en vez de detenerse, para que cocina tenga las manos completamente libres.
 - Al reconocer una frase, `CocinaViewModel.extraerNumeroPedido` busca un numero (digito o palabra en espanol: "uno".."treinta") en el texto reconocido, y si hay un pedido pendiente con ese `numero_turno`, lo marca como listo automaticamente (`PATCH /api/pedidos/:id/listo`) — decir "pedido tres listo" o simplemente "tres" funciona igual.
 - La lista de pedidos pendientes se muestra en pantalla (sondeada cada 4 segundos vía `GET /api/pedidos?estado=pendiente`, sin Socket.io en el cliente Android) con un boton "Pedido #N listo" por si el reconocimiento de voz falla o hay mucho ruido — sirve como respaldo tactil y como pantalla de cocina por si misma.
@@ -110,3 +111,7 @@ scp deploy/apk/version.json ubuntu@<servidor>:pedidosavoz/deploy/apk/
 ```
 
 Android no permite volver a una version anterior: un error se corrige publicando un `versionCode` mayor.
+
+## Version 1.2.0 (claves)
+
+Registro con clave de meseras y Modo cocina con clave de cocina (ver [backend/README.md](../backend/README.md#claves-del-personal)). El backend las acepta antes de exigirlas (`EXIGIR_CLAVES=false`), asi que esta version se publica primero y la exigencia se activa cuando todos los celulares la tienen.

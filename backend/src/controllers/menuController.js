@@ -234,7 +234,7 @@ function crearPedidoOnline(io) {
       }
       await client.query('COMMIT');
 
-      creados.forEach((p) => io.emit('pedido:nuevo', p));
+      creados.forEach((p) => io.to('personal').emit('pedido:nuevo', p));
       res.status(201).json({
         hora_para: hora,
         apartados: creados.map((p) => ({ id: p.id, numero_apartado: p.numero_apartado, texto_pedido: p.texto_pedido })),

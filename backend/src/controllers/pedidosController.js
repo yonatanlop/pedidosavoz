@@ -48,12 +48,17 @@ function detectarApartado(texto) {
   return { apartado: true, texto: texto.slice(match[0].length).trim() };
 }
 
-// Inserta un pedido normal o apartado. "db" puede ser el pool o un client de
-// una transaccion. Los apartados no consumen numero_turno (queda en 0) para no
+// Inserta un pedido normal o apartado. "db" DEBE ser un client dentro de una
+// transaccion (BEGIN ya hecho): el numero de pedido se calcula como "maximo + 1"
+// y, sin el bloqueo de abajo, dos pedidos simultaneos podrian quedar con el
+// mismo numero. Los apartados no consumen numero_turno (queda en 0) para no
 // dejar huecos en la numeracion de la fila normal.
 async function insertarPedido(db, { meseraId, texto, apartado, horaPara, origen, clienteNombre, clienteCelular, ip, grupoOnline }) {
   // Si cocina dijo "se acabo el almuerzo", ningun dispositivo puede crear mas pedidos (ni apartados).
   if (await almuerzoAgotadoAhora(db)) throw new AlmuerzoAgotadoError();
+
+  // Un pedido a la vez calcula su numero; el bloqueo se libera al hacer COMMIT/ROLLBACK.
+  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['pedidosavoz:numeracion']);
 
   const corteAlmuerzo = process.env.TURNO_ALMUERZO_DESDE || '11:00';
   const turnoSql = `CASE WHEN CURRENT_TIME >= $3::time THEN 'almuerzo' ELSE 'desayuno' END`;
@@ -84,6 +89,22 @@ async function insertarPedido(db, { meseraId, texto, apartado, horaPara, origen,
   return serializePedido(pedidoResult.rows[0]);
 }
 
+// Abre la transaccion que exige insertarPedido, para quien no tiene una propia.
+async function insertarPedidoEnTransaccion(datos) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const pedido = await insertarPedido(client, datos);
+    await client.query('COMMIT');
+    return pedido;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 function crearPedido(io) {
   return async function (req, res) {
     const bruto = typeof req.body.texto_pedido === 'string' ? req.body.texto_pedido : '';
@@ -101,7 +122,7 @@ function crearPedido(io) {
     }
 
     try {
-      const pedido = await insertarPedido(pool, {
+      const pedido = await insertarPedidoEnTransaccion({
         meseraId: req.mesera.id,
         texto,
         apartado,
@@ -109,7 +130,7 @@ function crearPedido(io) {
         origen: 'mesera',
       });
 
-      io.emit('pedido:nuevo', pedido);
+      io.to('personal').emit('pedido:nuevo', pedido);
       res.status(201).json(pedido);
     } catch (err) {
       if (err instanceof AlmuerzoAgotadoError) return res.status(409).json({ error: err.message, codigo: err.codigo });
@@ -171,7 +192,7 @@ function marcarListo(io) {
       const pedidoResult = await pool.query(`${SELECT_PEDIDO_CON_MESERA} WHERE p.id = $1`, [id]);
       const pedido = serializePedido(pedidoResult.rows[0]);
 
-      io.emit('pedido:listo', { id: pedido.id });
+      io.to('personal').emit('pedido:listo', { id: pedido.id });
       res.json(pedido);
     } catch (err) {
       console.error(err);
