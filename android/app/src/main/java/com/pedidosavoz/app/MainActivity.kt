@@ -8,6 +8,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -37,43 +48,58 @@ class MainActivity : ComponentActivity() {
         setContent {
             PedidosVozTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    when {
-                        cocinaViewModel.activa -> CocinaScreen(
-                            pendientes = cocinaViewModel.pendientes,
-                            apartados = cocinaViewModel.apartados,
-                            voiceState = cocinaViewModel.voiceState,
-                            mensaje = cocinaViewModel.mensaje,
-                            onMarcarListo = { cocinaViewModel.marcarListo(it) },
-                            onSalir = { salirDeModoCocina() }
-                        )
+                    Column {
+                        // La barra de navegacion ya la deja libre el texto de la version.
+                        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+                            when {
+                                cocinaViewModel.activa -> CocinaScreen(
+                                    pendientes = cocinaViewModel.pendientes,
+                                    apartados = cocinaViewModel.apartados,
+                                    voiceState = cocinaViewModel.voiceState,
+                                    mensaje = cocinaViewModel.mensaje,
+                                    onMarcarListo = { cocinaViewModel.marcarListo(it) },
+                                    onSalir = { salirDeModoCocina() }
+                                )
 
-                        viewModel.loggedIn -> PedidoScreen(
-                            meseraNombre = viewModel.meseraNombre,
-                            voiceState = viewModel.voiceState,
-                            textoPedido = viewModel.textoPedido,
-                            onTextoPedidoChange = { viewModel.textoPedido = it },
-                            enviando = viewModel.enviando,
-                            mensaje = viewModel.mensaje,
-                            advertenciaAgotado = viewModel.advertenciaAgotado,
-                            almuerzoAgotado = viewModel.almuerzoAgotado,
-                            agotadosHoy = viewModel.agotadosHoy,
-                            onDictar = { solicitarPermisoYDictar() },
-                            onEnviar = { viewModel.enviarPedido() },
-                            onDescartar = { viewModel.descartarPedido() },
-                            onCerrarSesion = {
-                                voiceRecognizer?.detener()
-                                viewModel.cerrarSesion()
-                            },
-                            onDescartarAdvertenciaAgotado = { viewModel.descartarAdvertenciaAgotado() }
-                        )
+                                viewModel.loggedIn -> PedidoScreen(
+                                    meseraNombre = viewModel.meseraNombre,
+                                    voiceState = viewModel.voiceState,
+                                    textoPedido = viewModel.textoPedido,
+                                    onTextoPedidoChange = { viewModel.textoPedido = it },
+                                    enviando = viewModel.enviando,
+                                    mensaje = viewModel.mensaje,
+                                    advertenciaAgotado = viewModel.advertenciaAgotado,
+                                    almuerzoAgotado = viewModel.almuerzoAgotado,
+                                    agotadosHoy = viewModel.agotadosHoy,
+                                    onDictar = { solicitarPermisoYDictar() },
+                                    onEnviar = { viewModel.enviarPedido() },
+                                    onDescartar = { viewModel.descartarPedido() },
+                                    onCerrarSesion = {
+                                        voiceRecognizer?.detener()
+                                        viewModel.cerrarSesion()
+                                    },
+                                    onDescartarAdvertenciaAgotado = { viewModel.descartarAdvertenciaAgotado() }
+                                )
 
-                        else -> RegistroScreen(
-                            serverUrl = viewModel.serverUrl,
-                            onServerUrlChange = { viewModel.actualizarServerUrl(it) },
-                            loading = viewModel.registroLoading,
-                            errorMessage = viewModel.registroError,
-                            onRegistrar = { nombre -> viewModel.registrarse(nombre) },
-                            onModoCocina = { entrarModoCocina() }
+                                else -> RegistroScreen(
+                                    serverUrl = viewModel.serverUrl,
+                                    onServerUrlChange = { viewModel.actualizarServerUrl(it) },
+                                    loading = viewModel.registroLoading,
+                                    errorMessage = viewModel.registroError,
+                                    onRegistrar = { nombre -> viewModel.registrarse(nombre) },
+                                    onModoCocina = { entrarModoCocina() }
+                                )
+                            }
+                        }
+                        // Visible en todas las pantallas, para comprobar cada actualizacion.
+                        Text(
+                            text = "Versión ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .navigationBarsPadding()
+                                .padding(vertical = 4.dp)
                         )
                     }
 

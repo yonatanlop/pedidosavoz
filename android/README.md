@@ -81,6 +81,8 @@ Compilado y verificado en el emulador `Pixel_6_API_35` (arranca, la pantalla de 
 
 ## Actualizacion desde el servidor (sin Google Play)
 
+Todas las pantallas muestran abajo "Versión X" (`versionName`), para comprobar que cada celular se actualizo.
+
 Al abrir (o volver a) la app, `ActualizacionViewModel` lee `https://pedidoavoz.duckdns.org/descargas/version.json`. Si su `versionCode` es mayor que el instalado, muestra un dialogo; al tocar "Instalar", `data/Actualizador.kt` descarga el APK, comprueba su SHA-256 y abre el instalador de Android. La primera vez cada celular debe permitir instalar apps desde PedidosVoz. La direccion es fija (HTTPS de produccion) y no usa el servidor configurable.
 
 ### Firma
