@@ -1,7 +1,19 @@
+import java.security.MessageDigest
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Llave de firma de release. Vive fuera del repo; "android/keystore.properties"
+// (ignorado por git) dice donde esta. Todas las versiones deben firmarse con la
+// misma llave: si no, los celulares no pueden actualizar encima.
+val datosFirma = Properties().apply {
+    val archivo = rootProject.file("keystore.properties")
+    if (archivo.exists()) archivo.inputStream().use { load(it) }
+}
+val hayFirma = datosFirma.getProperty("storeFile") != null
 
 android {
     namespace = "com.pedidosavoz.app"
@@ -11,14 +23,27 @@ android {
         applicationId = "com.pedidosavoz.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // Subir versionCode en CADA version que se publique.
+        versionCode = 2
+        versionName = "1.1"
+    }
+
+    signingConfigs {
+        if (hayFirma) {
+            create("release") {
+                storeFile = file(datosFirma.getProperty("storeFile"))
+                storePassword = datosFirma.getProperty("storePassword")
+                keyAlias = datosFirma.getProperty("keyAlias")
+                keyPassword = datosFirma.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hayFirma) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -33,6 +58,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {
@@ -43,6 +69,26 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// Compila el APK firmado y lo deja, junto con version.json, en deploy/apk/
+// (la carpeta que el servidor publica en /descargas/).
+tasks.register("publicarApk") {
+    dependsOn("assembleRelease")
+    doLast {
+        check(hayFirma) { "Falta android/keystore.properties: no se publica un APK sin firmar" }
+        val codigo = android.defaultConfig.versionCode!!
+        val origen = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
+        val carpeta = rootProject.file("../deploy/apk").apply { mkdirs() }
+        val nombre = "pedidosavoz-$codigo.apk"
+        origen.copyTo(carpeta.resolve(nombre), overwrite = true)
+        val sha256 = MessageDigest.getInstance("SHA-256").digest(origen.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        carpeta.resolve("version.json").writeText(
+            """{"versionCode":$codigo,"versionName":"${android.defaultConfig.versionName}","apk":"$nombre","sha256":"$sha256"}""" + "\n"
+        )
+        println("Listo: ${carpeta.canonicalPath} -> $nombre y version.json")
     }
 }
 

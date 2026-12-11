@@ -12,6 +12,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import com.pedidosavoz.app.ui.CocinaScreen
+import com.pedidosavoz.app.ui.DialogoActualizacion
 import com.pedidosavoz.app.ui.PedidoScreen
 import com.pedidosavoz.app.ui.RegistroScreen
 import com.pedidosavoz.app.ui.theme.PedidosVozTheme
@@ -22,6 +23,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: PedidoViewModel by viewModels()
     private val cocinaViewModel: CocinaViewModel by viewModels()
+    private val actualizacionViewModel: ActualizacionViewModel by viewModels()
     private var voiceRecognizer: VoiceRecognizer? = null
     private var onMicPermissionGranted: (() -> Unit)? = null
 
@@ -74,9 +76,26 @@ class MainActivity : ComponentActivity() {
                             onModoCocina = { entrarModoCocina() }
                         )
                     }
+
+                    // Encima de cualquier pantalla (mesera, cocina o registro).
+                    actualizacionViewModel.disponible?.let { version ->
+                        DialogoActualizacion(
+                            versionName = version.versionName,
+                            descargando = actualizacionViewModel.descargando,
+                            aviso = actualizacionViewModel.aviso,
+                            onInstalar = { actualizacionViewModel.instalar { startActivity(it) } },
+                            onDespues = { actualizacionViewModel.posponer() }
+                        )
+                    }
                 }
             }
         }
+    }
+
+    // Al abrir la app (o al volver a ella) pregunta si hay una version nueva.
+    override fun onStart() {
+        super.onStart()
+        actualizacionViewModel.buscar()
     }
 
     private fun conPermisoDeMicrofono(accion: () -> Unit) {

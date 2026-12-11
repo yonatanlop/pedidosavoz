@@ -26,7 +26,7 @@ docker compose exec backend npm run seed   # crea una mesera de prueba
 
 **Web** (`web/`): HTML/JS plano sin build; nginx sirve `public/` y hace proxy de `/api/*` y `/socket.io/*` al backend (`nginx.conf`), por eso el navegador usa un solo origen. `package.json` solo existe para obtener el bundle de socket.io-client.
 
-**Android** (`android/`, Kotlin + Compose, package `com.pedidosavoz.app`): `cd android && ./gradlew assembleDebug` / `installDebug`. Requiere JDK 17 y `platform android-35`. URL del backend configurable en la app; por defecto `http://10.0.2.2:3000/`, en producción `https://pedidoavoz.duckdns.org/` (con barra final).
+**Android** (`android/`, Kotlin + Compose, package `com.pedidosavoz.app`): `cd android && ./gradlew assembleDebug` / `installDebug`. Para publicar una version: subir `versionCode` y `./gradlew publicarApk` (la app se actualiza sola desde `/descargas/`; ver `android/README.md`). Requiere JDK 17 y `platform android-35`. URL del backend configurable en la app; por defecto `http://10.0.2.2:3000/`, en producción `https://pedidoavoz.duckdns.org/` (con barra final).
 
 ## Arquitectura (lo que cruza archivos)
 

@@ -11,6 +11,14 @@ android/*/build/
 android/.idea/
 *.iml
 
+# APK publicados y llave de firma: nunca al repo
+*.apk
+*.keystore
+*.jks
+android/keystore.properties
+deploy/apk/*
+!deploy/apk/.gitkeep
+
 # OS
 .DS_Store
 Thumbs.db

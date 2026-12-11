@@ -22,6 +22,10 @@ services:
   web:
     container_name: pedidosavoz-web
     ports: !reset []
+    # APK publicado y version.json, servidos en /descargas/. Publicar una version
+    # nueva es solo copiar archivos aqui, sin reconstruir el contenedor.
+    volumes:
+      - ./deploy/apk:/usr/share/nginx/html/descargas:ro
     networks:
       - default
       - edge

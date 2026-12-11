@@ -55,3 +55,10 @@ docker compose -f docker-compose.yml -f docker-compose.deploy.yml up -d --build
 
 Verificar: `https://pedidoavoz.duckdns.org/` y que
 `https://gamificaciones.duckdns.org/` siga funcionando igual que antes.
+
+## APK de la app (`/descargas/`)
+
+El contenedor `web` publica la carpeta `deploy/apk/` en
+`https://pedidoavoz.duckdns.org/descargas/`. Publicar una version nueva es solo
+copiar el APK y `version.json` ahi, sin reconstruir nada (ver
+[android/README.md](../android/README.md#publicar-una-version)).

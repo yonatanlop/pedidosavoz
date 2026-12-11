@@ -78,3 +78,33 @@ Las meseras no necesitan que nadie les cree una cuenta de antemano: se registran
 ## Estado de las pruebas
 
 Compilado y verificado en el emulador `Pixel_6_API_35` (arranca, la pantalla de registro renderiza correctamente con el campo de nombre y el boton). El entorno de desarrollo usado para este commit no tenia aceleracion grafica disponible para el emulador, asi que el flujo interactivo completo (registro, dictado por voz, manos libres) no se pudo probar de punta a punta ahi — falta validarlo en un emulador con GPU o, mejor, en un dispositivo Android fisico real (recomendado especialmente para el dictado por voz y el headset Bluetooth).
+
+## Actualizacion desde el servidor (sin Google Play)
+
+Al abrir (o volver a) la app, `ActualizacionViewModel` lee `https://pedidoavoz.duckdns.org/descargas/version.json`. Si su `versionCode` es mayor que el instalado, muestra un dialogo; al tocar "Instalar", `data/Actualizador.kt` descarga el APK, comprueba su SHA-256 y abre el instalador de Android. La primera vez cada celular debe permitir instalar apps desde PedidosVoz. La direccion es fija (HTTPS de produccion) y no usa el servidor configurable.
+
+### Firma
+
+Todas las versiones deben firmarse con la **misma llave**; si se pierde, hay que desinstalar la app en cada celular. `android/keystore.properties` (ignorado por git) indica donde esta:
+
+```properties
+storeFile=C:/ruta/fuera/del/repo/pedidosavoz.keystore
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Sin ese archivo, `assembleRelease` produce un APK sin firmar y `publicarApk` falla a proposito.
+
+### Publicar una version
+
+1. Subir `versionCode` (y `versionName`) en `app/build.gradle.kts`.
+2. `./gradlew publicarApk` — deja `pedidosavoz-N.apk` y `version.json` en `deploy/apk/`.
+3. Copiarlos al servidor (primero el APK, despues `version.json`):
+
+```bash
+scp deploy/apk/pedidosavoz-N.apk ubuntu@<servidor>:pedidosavoz/deploy/apk/
+scp deploy/apk/version.json ubuntu@<servidor>:pedidosavoz/deploy/apk/
+```
+
+Android no permite volver a una version anterior: un error se corrige publicando un `versionCode` mayor.
